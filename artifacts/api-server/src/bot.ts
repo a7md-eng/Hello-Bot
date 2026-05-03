@@ -16,7 +16,8 @@ bot.on("message", (msg) => {
   logger.info({ chatId, text }, "Received message");
 
   if (text === "hello") {
-    bot.sendMessage(chatId, "welcome").catch((err) => {
+    const firstName = msg.from?.first_name ?? "friend";
+    bot.sendMessage(chatId, `welcome ${firstName}`).catch((err) => {
       logger.error({ err }, "Failed to send message");
     });
   }
