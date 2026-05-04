@@ -11,6 +11,22 @@ if (!token) {
 
 const bot = new TelegramBot(token, { polling: true });
 
+const ready = db.execute(sql`
+  CREATE TABLE IF NOT EXISTS telegram_users (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    telegram_user_id integer NOT NULL UNIQUE,
+    username text,
+    first_name text NOT NULL,
+    message_count integer NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )
+`);
+
+void ready.catch((err) => {
+  logger.error({ err }, "Failed to ensure telegram_users table exists");
+});
+
 bot.onText(/^\/admin(?:\s+(.+))?$/, async (msg, match) => {
   const chatId = msg.chat.id;
   const providedKey = match?.[1]?.trim();
@@ -48,23 +64,26 @@ bot.on("message", (msg) => {
   logger.info({ chatId, text }, "Received message");
 
   if (telegramUserId) {
-    void db
-      .insert(telegramUsersTable)
-      .values({
-        telegramUserId,
-        username,
-        firstName,
-        messageCount: 1,
-      })
-      .onConflictDoUpdate({
-        target: telegramUsersTable.telegramUserId,
-        set: {
-          username,
-          firstName,
-          messageCount: sql`${telegramUsersTable.messageCount} + 1`,
-          updatedAt: sql`NOW()`,
-        },
-      })
+    void ready
+      .then(() =>
+        db
+          .insert(telegramUsersTable)
+          .values({
+            telegramUserId,
+            username,
+            firstName,
+            messageCount: 1,
+          })
+          .onConflictDoUpdate({
+            target: telegramUsersTable.telegramUserId,
+            set: {
+              username,
+              firstName,
+              messageCount: sql`${telegramUsersTable.messageCount} + 1`,
+              updatedAt: sql`NOW()`,
+            },
+          }),
+      )
       .catch((err) => {
         logger.error({ err }, "Failed to record telegram user");
       });
